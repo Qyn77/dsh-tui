@@ -1748,9 +1748,17 @@ describe('/terminal diagnostics', () => {
     const { cmd } = makeCommand({ terminalDiagnostics: terminal.diagnostics })
     const result = handledText(await dispatch('/terminal', cmd))
     expect(result).toContain('"adapter": "vscode"')
-    expect(result).toContain('"requestedMode": "mouse"')
+    expect(result).toContain('"requestedMode": "alternate"')
     expect(result).toContain('"pointer": false')
     expect(result).not.toContain('must-not-leak')
+    terminal.dispose()
+  })
+  it('requests reporting only when the user opts in', async () => {
+    const terminal = createTerminalService({ env: { TERM_PROGRAM: 'vscode' }, mouse: 'on' })
+    terminal.resume()
+    const { cmd } = makeCommand({ terminalDiagnostics: terminal.diagnostics })
+    const result = handledText(await dispatch('/terminal', cmd))
+    expect(result).toContain('"requestedMode": "mouse"')
     terminal.dispose()
   })
   it('rejects unsupported arguments instead of changing terminal settings', async () => {

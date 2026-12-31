@@ -135,7 +135,7 @@ Windows 一键命令、参数、API Key 配置和故障恢复见 **[安装指南
 - **[docs/SPEC.md](docs/SPEC.md)** —— 设计契约：视觉规则、路线图、贡献者约定。
 - **[docs/OCR-CI.md](https://github.com/Qyn77/dsh-tui/blob/ci/ocr-review/docs/OCR-CI.md)** —— 配置 GitHub Actions 的 PR 代码评审及所需凭据。
 
-终端差异统一由适配器处理。Apple Terminal、VS Code、iTerm2、Windows Terminal、VTE、Konsole、Kitty、Ghostty、WezTerm、Alacritty、Warp 在直接连接且被识别时，`/mouse auto` 请求鼠标上报；未知终端和 tmux/screen 默认使用备用滚动模式。F2 或 `/mouse off` 恢复原生文字选择，`/mouse on` 显式请求鼠标上报；Terminal.app 仍需启用 Allow Mouse Reporting。`/activity` 始终可用作无鼠标展开入口。识别基于环境证据，不等于实际能力验证；用 `/terminal` 查看详情，用 `DSH_TUI_TERMINAL` 覆盖可能被继承的终端标识。
+终端差异统一由适配器处理。`/mouse auto`（默认）下应用请求备用滚动模式（DECSET 1007）——终端把滚轮变成方向键，原生拖选复制照常可用。并非所有终端都认 1007：**Apple Terminal.app 有自己的按配置开关**（`设置 → 描述文件 → 键盘 → "Scroll alternate screen"`，有些配置默认未勾选），未勾选时滚轮滚动的是整个窗口而不是对话区，按住 `fn` 或 `Shift` 滚动可临时反转；iTerm2、VS Code、Windows Terminal、kitty、WezTerm、Ghostty、Alacritty 默认支持 1007。鼠标上报改为显式开启：`/mouse on`（或 F2）才请求 SGR 上报以支持点击展开和滚轮事件，`/mouse off`（或再按 F2）恢复原生文字选择；Terminal.app 获取上报仍需启用 Allow Mouse Reporting。`/activity` 始终可用作无鼠标展开入口。识别基于环境证据，不等于实际能力验证；用 `/terminal` 查看详情，用 `DSH_TUI_TERMINAL` 覆盖可能被继承的终端标识。
 
 后台诊断写入 `DSH_HOME` 下的 `tui.log`（默认 `~/.dsh/tui.log`）。开启鼠标上报后可点击任务摘要展开，F2 可恢复原生文字选择。
 

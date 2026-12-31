@@ -95,8 +95,20 @@ Each zone has a fixed role and stays in that role forever:
   than one row (see §1.5), and the paging keys are never negotiable, so the
   whole log stays reachable no matter what the prompt is doing.
   A terminal that ignores `?1007` keeps its own wheel behaviour and the
-  keyboard still reaches every row. `useMessageListScroll` also still
-  understands SGR reports, so a terminal configured to send them scrolls too.
+  keyboard still reaches every row. **Apple Terminal.app is one of those**:
+  it has its own per-profile “Scroll alternate screen” switch and, when that
+  switch is off (the default on some profiles), the wheel moves the whole
+  window — fixed header, transcript and prompt together — rather than the
+  transcript alone. That is a terminal setting, not an app fault; `fn`/`Shift`
+  reverses it per gesture and checking the switch makes it permanent. See
+  [the alternate-scroll lesson](lessons/alternate-scroll-portability.md).
+  `useMessageListScroll` also still understands SGR reports, so a terminal
+  configured to send them scrolls too.
+
+  This dependence on `?1007` is the reason an **inline (main-buffer) rendering
+  mode** is tracked in Part 2: without the alternate screen the transcript is
+  ordinary terminal output and wheel, selection and scrollback are all native,
+  needing neither `?1007` nor mouse reporting.
 
   When prompt history lands (v0.2) it takes `↑`/`↓` back on a single row too,
   and the wheel will need a different answer than cursor keys.
@@ -1062,16 +1074,14 @@ replies show duration without an empty disclosure. Live elapsed time uses the
 event start when available; historical duration comes from the recorded pair.
 With mouse reporting enabled, a primary-button press on a visible task disclosure toggles that task. Modified pointer events and bracketed paste are ignored; native selection remains available through F2 or `/mouse off`.
 
-`/mouse auto|on|off` persists the input policy. Auto selects SGR mouse reporting
-for `TERM_PROGRAM=Apple_Terminal` and `TERM_PROGRAM=vscode`, and alternate-scroll
-for other environments. `TERM_PROGRAM` can be inherited by an external terminal,
-so auto may misidentify it as VS Code; `/mouse on` and `/mouse off` override
-the choice.
-F2 toggles reporting versus native selection. Mouse reporting necessarily
-captures ordinary pointer selection; disable it temporarily for native drag
-selection. Both SGR and X10 wheel bursts are parsed, excluding horizontal wheel
-and release reports. All owned modes are disabled on exit. Actual Terminal.app
-and VS Code wheel acceptance remains a separate manual check.
+`/mouse auto|on|off` persists the input policy. Auto always selects
+alternate-scroll and never requests mouse reporting, whatever the terminal: the
+wheel arrives as cursor keys and the terminal keeps its native click-to-select.
+Mouse reporting is strictly opt-in through `/mouse on` (or F2); it captures
+ordinary pointer selection, so disable it when native drag selection is wanted.
+Both SGR and X10 wheel bursts are parsed, excluding horizontal wheel and
+release reports. All owned modes are disabled on exit. Actual Terminal.app and
+VS Code wheel acceptance remains a separate manual check.
 
 ### Transcript navigation, inspection and export
 
@@ -1414,9 +1424,11 @@ Recorded from user acceptance screenshots on 2026-11-04 at **120 columns × 31 r
 
 - [x] **User-message frames should fill the available transcript width.** Short messages currently appear in a small content-sized box, leaving most of the row empty and making their right edge inconsistent with the input frame. Stretch the message frame across its available content column, preserving the existing `>` gutter, padding, and terminal safety margin. Verify short Chinese and English messages, multiline text, and image attachments. Keep row measurement and scrolling consistent with the rendered frame.
 - [x] **The slash-command menu should fill the available prompt width.** The menu currently ends around the longest visible description, leaving a large unused area to its right. Align its outer left and right borders with the input frame and keep this width stable as filtering and selection change. Check selected-row highlighting, description truncation, the footer, and narrower terminals. Apply the same width policy to the shared picker family where it uses this menu component.
-- [x] **Transcript scroll ownership and stable input.** Apple Terminal defaults to explicit SGR mouse reporting; other terminals retain alternate-scroll delivery. Decode SGR and X10 vertical wheel bursts, ignore horizontal/release reports, and preserve manually scrolled positions as output grows. F2 switches to native selection, and all owned terminal modes reset on exit. Fixed header/input geometry, paging, selection changes and resize are covered by tests and PTY replay.
+- [x] **Transcript scroll ownership and stable input.** Apple Terminal defaults to explicit SGR mouse reporting; other terminals retain alternate-scroll delivery. *(Superseded: `auto` now always uses alternate scrolling and reporting is opt-in via `/mouse on` or F2.)* Decode SGR and X10 vertical wheel bursts, ignore horizontal/release reports, and preserve manually scrolled positions as output grows. F2 switches to native selection, and all owned terminal modes reset on exit. Fixed header/input geometry, paging, selection changes and resize are covered by tests and PTY replay.
 
 **Native acceptance remains open:** the user reported that VS Code scrolls correctly while Terminal.app moves the whole interface. The implementation addresses input routing, but a PTY cannot prove how Terminal.app delivers trackpad gestures or its profile's mouse-reporting setting. Compare both applications with the same profile, a long reply and tool output. Verify wheel/trackpad, PageUp/PageDown, return to tail, resize, streaming while browsing and F2 text selection. Do not label the original environment-specific report closed until that comparison passes.
+
+**2026-12-31 update — wheel moves the whole window under `/mouse auto`:** with mouse reporting off (the default after the `auto` change), the transcript scrolls *internally* only where the terminal implements DECSET 1007. Apple Terminal.app instead scrolls its **window** unless the active profile has Keyboard → “Scroll alternate screen” checked, so the fixed header, transcript and prompt move together while selection still works. This is the environment limitation recorded in [lessons/alternate-scroll-portability.md](lessons/alternate-scroll-portability.md); native acceptance of the wheel on Terminal.app remains pending until that profile switch is verified. The durable fix is the inline rendering mode below.
 
 **Width implementation:** transcript entry rows explicitly fill their viewport content width, and the shared picker plus its prompt wrapper fill the input column. Borders retain the reserved terminal margin. `tests/width-alignment.spec.ts` covers short messages and filtering at 60/90/120 columns. Native-terminal visual acceptance remains scheduled with the user.
 
@@ -1492,6 +1504,7 @@ continues to take priority over cosmetic redesign.
 | High · first | Runtime build identity and installation source | Show the running build commit, profile and resolved plugin path in diagnostics. Distinguish an installed artifact from a source checkout, including builds sharing the same package version. Verify against the actual loaded module rather than the current working directory's Git branch. | Implemented · `/terminal` build fingerprint and provenance |
 | High · second | Interactive search results | Keep the search query free text; offer selectable results with previews, direct navigation and highlighted matches. Preserve the reading position and reveal collapsed content when selecting a hit. `/search` and `/jump` already exist; this adds the result interaction. | Implemented · F3 and `/search`, highlighted previews, identity-safe navigation |
 | High · third | Contextual message actions | Select a transcript message, then choose copy, full inspection, recorded changes or export from one nearby menu. Reuse existing handlers and stable selection rules; do not require choosing the action command first. | Implemented · F4, snapshot-bound actions |
+| High · first (new) | Inline (main-buffer) rendering mode | Drop the alternate screen for a normal-buffer renderer so the transcript is ordinary terminal output: wheel, text selection and scrollback are native on every emulator, needing neither `?1007` nor mouse reporting. Must keep the current prompt folded at the top of the live region; decide how StatusBar and the collapsed task summary re-render on entry change; keep `/search`, `/inspect`, overlays and resize working; fall back to the alternate screen when the terminal lacks scrollback or the window is too short. See [lessons/alternate-scroll-portability.md](lessons/alternate-scroll-portability.md). | Proposed · not started |
 | High · parallel acceptance | Native terminal acceptance | Exercise Terminal.app and VS Code first, then the remaining terminal/transport matrix in TERMINAL-ADAPTERS.md. Record app/environment versions and results for paste, mouse disclosure, text selection, resize, scrolling and shutdown. Profile unit tests and real PTY replay do not establish native GUI compatibility. | 12 profile PTY checks passed; native GUI checks pending ([matrix](TERMINAL-ACCEPTANCE.md)) |
 | Medium | Attachment management | Select an individual attachment to remove, open a local preview where supported, and identify missing files before submission. Names/counts/sizes and Ctrl-X removal already exist; expose these operations through a focused attachment list. Keep remote-host capability limits explicit. | Implemented · F5, selected removal/undo, supported local preview |
 | Medium | Selective file checkpoints and restoration | Design capture and restoration boundaries first. Preview the affected files, detect later user edits and refuse silent overwrites; separate conversation branching from restoring filesystem state. Never imply external side effects are reversible. | Implemented · explicit single-file capture/seal/preview/confirm; see FILE-CHECKPOINTS.md for concurrency limits |
@@ -2066,8 +2079,8 @@ clipboard reads are disabled unless explicitly opted into the host clipboard.
 `/terminal` reports the active adapter, environment evidence, clipboard host,
 requested interaction mode and observed event categories. Labels are bilingual;
 JSON fields remain stable machine identifiers. No clipboard contents or arbitrary
-environment values are included. Unknown terminals and multiplexers default to
-selection/alternate scrolling; known direct profiles request mouse reporting.
+environment values are included. Every terminal defaults to selection/alternate
+scrolling; mouse reporting is requested only after `/mouse on` (or F2).
 `DSH_TUI_TERMINAL` overrides detection; it does not override native terminal key
 bindings. Legacy prompt paste parsing is retired in favor of the adapter decoder.
 

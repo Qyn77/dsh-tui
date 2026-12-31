@@ -7,9 +7,13 @@ export const VT = {
   pasteOn: '\u001b[?2004h', pasteOff: '\u001b[?2004l', cursorOn: '\u001b[?25h', cursorOff: '\u001b[?25l',
 } as const
 
-export function interactionMode(environment: TerminalEnvironment, preference: MousePreference): MouseMode {
-  if (preference !== 'auto') return preference === 'on' ? 'mouse' : 'alternate'
-  return environment.profile.pointer === 'expected' && environment.multiplexer === 'none' ? 'mouse' : 'alternate'
+export function interactionMode(_environment: TerminalEnvironment, preference: MousePreference): MouseMode {
+  // `auto` never enables mouse reporting: reporting captures the pointer and
+  // takes native drag-selection away on every terminal that honours it. The
+  // default therefore stays on alternate scrolling (the terminal turns wheel
+  // notches into arrow keys and keeps its own click-to-select); `/mouse on` (or
+  // F2) opts into reporting for click disclosure and wheel reports.
+  return preference === 'on' ? 'mouse' : 'alternate'
 }
 
 /** Single lifecycle owner. Cleanup is idempotent, including a failed enter write. */

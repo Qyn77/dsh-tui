@@ -16,9 +16,11 @@ const x10 = (button: number, x = 12, y = 4): string =>
 const resolveMouseMode = (pref: MousePreference, env: NodeJS.ProcessEnv) => interactionMode(detectTerminal(env, 'darwin'), pref)
 
 describe('terminal mouse policy', () => {
-  it('uses reporting for Apple Terminal and VS Code auto', () => {
-    expect(resolveMouseMode('auto', { TERM_PROGRAM: 'Apple_Terminal' })).toBe('mouse')
-    expect(resolveMouseMode('auto', { TERM_PROGRAM: 'vscode' })).toBe('mouse')
+  it('keeps native selection under auto on every terminal', () => {
+    // Reporting captures the pointer, so auto never turns it on even where the
+    // profile expects support; wheel scrolling stays on alternate mode.
+    expect(resolveMouseMode('auto', { TERM_PROGRAM: 'Apple_Terminal' })).toBe('alternate')
+    expect(resolveMouseMode('auto', { TERM_PROGRAM: 'vscode' })).toBe('alternate')
     expect(resolveMouseMode('auto', {})).toBe('alternate')
   })
 

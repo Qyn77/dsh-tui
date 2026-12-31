@@ -595,6 +595,13 @@ the terminal to answer the wheel with arrow keys rather than to report mouse
 events, so **selecting and copying text with the mouse keeps working normally** —
 no modifier needed.
 
+That request is DECSET 1007 (alternate scroll mode). Every common emulator
+honours it except Apple Terminal.app, which has its own per-profile switch:
+**Settings → Profiles → Keyboard → "Scroll alternate screen"**. When the switch
+is off, the wheel scrolls the whole Terminal window (fixed status bar, prompt
+and transcript move together); hold `fn` or `Shift` while scrolling to reverse
+it for that gesture, or check the switch to make it permanent.
+
 The input box grows as you type, up to 10 rows, and then scrolls inside itself
 with a scrollbar on the right — so a long message never pushes the conversation
 off the screen. While the box is taller than one row, `↑`/`↓` move the caret
@@ -1096,6 +1103,11 @@ DSH_TUI_RESUME=last dsh --profile tui
 | `Home` / `End` | 跳到最早一行 / 回到最新 |
 | `Ctrl-L` | 清屏重画（别的什么都不变） |
 | 鼠标滚轮 | 支持 alternate scroll 的终端里可滚动 |
+
+这个请求就是 DECSET 1007（alternate scroll mode）。常见终端都认它，**Apple
+Terminal.app 除外**——它有自己的按配置开关：`设置 → 描述文件 → 键盘 → "Scroll
+alternate screen"`。未勾选时滚轮滚动的是整个 Terminal 窗口（固定状态栏、输入框和
+对话一起动）；按住 `fn` 或 `Shift` 滚动可临时反转，或在设置里勾选该开关永久生效。
 
 备用屏没有 scrollback，滚动完全由 TUI 自己实现。dsh 只请求终端「用方向键回答滚
 轮」，而不是请求上报鼠标事件，所以**鼠标选中、复制文本一切照常**，不需要按任何修

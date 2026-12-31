@@ -21,7 +21,7 @@ dsh --profile tui-rc5
 | 全宽布局 | 发送中英短消息、多行文本；输入 `/`，过滤并移动选择。消息框填满内容列，菜单与输入框边缘对齐，选中背景填满行，无旧边框残留。 |
 | 欢迎区 | 新会话下分别调整为宽、窄、矮窗口；三种品牌布局均保留，输入框可见。 |
 | 内容滚动 | 请求超过两屏的回复。用触控板、滚轮、PageUp/PageDown 浏览，顶部状态栏和底部输入框固定，中间内容可从头看到尾。浏览时新输出不强制拉回底部。 |
-| 鼠标与选字 | Terminal.app 的 `/mouse auto` 默认启用上报；必要时开启其配置中的 Allow Mouse Reporting。F2 或 `/mouse off` 恢复原生选字；`/mouse on` 恢复上报。VS Code 也对比这两种模式。 |
+| 鼠标与选字 | `/mouse auto`（默认）下各终端都可直接拖选复制；`/mouse on` 或 F2 开启上报（Terminal.app 需在配置中启用 Allow Mouse Reporting），`/mouse off` 或 F2 恢复原生选字。VS Code 也对比这两种模式。 |
 | 过程与时间 | 请求含工具调用的任务；执行时过程可见，结束后保留最终结果和耗时。开启上报后点击摘要，或 `/activity 1` 独立切换；`all`/`none` 控制全部。重启接续后耗时仍在。 |
 | 搜索与定位 | `/search 关键词` 获取编号，`/jump N` 定位，`/jump next`/`prev` 遍历匹配，`/jump user`/`tool`/`error` 查看前一条对应内容。 |
 | 完整查看与复制 | `/inspect N` 查看完整条目，滚动后 Esc 返回；`/copy N` 复制指定内容。实际粘贴确认剪贴板，OSC 52 发送没有回执。 |
