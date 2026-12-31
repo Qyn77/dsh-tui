@@ -23,7 +23,7 @@ import { watchNotifications, type NotificationMode } from './terminal/notificati
 import { type MousePreference } from './terminal/mouse.ts'
 import type { DiagnosticRef } from './terminal/diagnostics.ts'
 import { useSessionCatalog } from './hooks/useSessionCatalog.ts'
-import { activityView } from './render/activity.ts'
+import { activityPanel, activityView } from './render/activity.ts'
 import { Box, Static, Text, useApp, useStdout } from 'ink'
 import { readFile } from 'node:fs/promises'
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactNode } from 'react'
@@ -464,26 +464,12 @@ const AppBody: FC<AppProps> = ({
     appendEntry({ kind: 'command', input, text, failed: false })
   }, [appendEntry])
 
-  // Inline mode cannot rewrite already-printed rows, so `/activity N` prints
-  // that task's detail entries below the current output instead of toggling a
-  // projection. The alternate-screen renderer keeps its in-place disclosure.
-  const printActivity = useCallback((turn: number | 'all') => {
-    const turns = turn === 'all' ? new Set(state.tasks?.map(task => task.turn)) : new Set([turn])
-    for (const task of state.tasks ?? []) {
-      if (!turns.has(task.turn) || task.endIndex === undefined) continue
-      const details = state.entries.slice(task.startIndex, task.endIndex).flatMap((entry) => {
-        if (entry.kind === 'user' || entry.kind === 'command' || entry.kind === 'activity') return []
-        if (entry.kind === 'assistant' && entry.text.trim() === '' && !entry.reasoning) return []
-        return [entryText(entry)]
-      })
-      if (details.length > 0) inlinePrint(`/activity ${task.turn}`, details.join('\n\n'))
-    }
-  }, [state.tasks, state.entries, inlinePrint])
+  // Inline mode cannot rewrite already-printed rows, so an expanded task's
+  // detail is drawn as a live panel under the printed transcript instead of
+  // being spliced into it. The expanded set is still the single source of
+  // truth, which is what makes `/activity N` toggle (and/or collapse) the
+  // panel without touching scrollback.
   const setActivity = useCallback((value: number | 'all' | 'none') => {
-    if (renderMode === 'inline') {
-      if (value !== 'none') printActivity(value)
-      return
-    }
     setExpandedTasks((previous) => {
       if (value === 'none') return new Set()
       if (value === 'all') return new Set(state.tasks?.map(task => task.turn))
@@ -492,18 +478,25 @@ const AppBody: FC<AppProps> = ({
       else next.add(value)
       return next
     })
-  }, [state.tasks, renderMode, printActivity])
+  }, [state.tasks])
   useEffect(() => { setExpandedTasks(new Set()) }, [agent.session])
   // Inline mode prints raw entries as they arrive: `activityView` collapses a
   // finished task's detail rows back out of the list, which is a rewrite the
-  // main buffer cannot perform once they were printed. `/activity N` prints
-  // those rows again instead (see `printActivity`).
+  // main buffer cannot perform once they were printed. The expanded panels are
+  // drawn separately in the live region (see `inlinePanels`).
   const transcript = useMemo(() => inspection ? {
     ...state, entries: [{ kind: 'command' as const,
       input: inspectionIndex < 0 ? strings.contextView.inspector : strings.transcript.inspect(inspectionIndex + 1),
       text: entryText(inspection), failed: false }],
   } : renderMode === 'inline' ? state : activityView(state, expandedTasks),
   [state, expandedTasks, inspection, inspectionIndex, strings, renderMode])
+  // Expanded task panels for the inline live region, in task order. `all`
+  // expands every finished task; a mutating set update then leaves each one
+  // removable by its own `/activity N` or by `/activity none`.
+  const inlinePanels = useMemo(() => renderMode !== 'inline' || expandedTasks.size === 0
+    ? []
+    : (state.tasks ?? []).filter(task => expandedTasks.has(task.turn)).flatMap(task => activityPanel(state, task.turn)),
+  [renderMode, expandedTasks, state])
   const inspectContext = useCallback((title: string, text: string) => {
     if (renderMode === 'inline') { inlinePrint(title, text); return }
     setInspection({ kind: 'command', input: title, text, failed: false })
@@ -1085,6 +1078,18 @@ const AppBody: FC<AppProps> = ({
 
   if (renderMode === 'inline') {
     const inline = inlineTranscript
+    // The search/message browser is a full-screen overlay in both modes: it
+    // needs the whole frame to show results and would otherwise be clipped to
+    // nothing by the live region's height budget.
+    if (browser) {
+      return (
+        <AppProviders lang={lang} appearance={appearance}>
+          <Box flexDirection="column" height={Math.max(1, (stdout?.rows ?? 24) - 1)} overflow="hidden" marginRight={1}>
+            <TranscriptBrowser key={`browser-${agent.id}`} request={browser} onClose={() => { setBrowser(undefined) }} onAction={browserAction} />
+          </Box>
+        </AppProviders>
+      )
+    }
     return (
       <AppProviders lang={lang} appearance={appearance}>
         <Box flexDirection="column" marginRight={1}>
@@ -1095,10 +1100,9 @@ const AppBody: FC<AppProps> = ({
             columns={stdout.columns ?? 80}
             expanded={scroll.expanded}
             banner={<Banner cwd={cwd} selection={selection} sessionId={agent.id} />}
+            panels={inlinePanels}
           >
-            {browser
-              ? <TranscriptBrowser key={`browser-${agent.id}`} request={browser} onClose={() => { setBrowser(undefined) }} onAction={browserAction} />
-              : hintRow}
+            {hintRow}
             <ApprovalPrompt
               pending={approvals.pending}
               onAnswer={approvals.answer}

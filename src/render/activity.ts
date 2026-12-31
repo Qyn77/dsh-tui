@@ -54,3 +54,21 @@ export function activityView(state: UiState, expanded: ReadonlySet<number>): UiS
   entries.push(...state.entries.slice(cursor))
   return { ...state, entries }
 }
+
+/**
+ * One finished task's expanded disclosure, as a standalone list for renderers
+ * that cannot rewrite printed history (inline / main-buffer mode).
+ *
+ * Same content the alternate screen shows when a task is expanded: the
+ * `▾ Task N …` summary heading followed by every detail entry. The inline
+ * renderer draws this list in its live region, so toggling `/activity N`
+ * shows and hides the panel without touching what was already printed.
+ * @param state - the current projected state.
+ * @param turn - the task's turn number.
+ * @returns the panel entries, or an empty list when the task is unknown or still running.
+ */
+export function activityPanel(state: UiState, turn: number): UiEntry[] {
+  const task = state.tasks?.find(candidate => candidate.turn === turn)
+  if (task === undefined || task.endIndex === undefined) return []
+  return taskEntries(state.entries.slice(task.startIndex, task.endIndex), task, true)
+}

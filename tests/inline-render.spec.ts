@@ -3,6 +3,7 @@ import { isRenderMode, resolveRenderMode } from '../src/terminal/render-mode.ts'
 import { isMutableEntry, settledCount } from '../src/terminal/inline.ts'
 import type { UiEntry } from '../src/core/types.ts'
 import { paintApp } from './fake-tty.ts'
+import { headToBudget, tailToBudget } from '../src/components/InlineTranscript.tsx'
 
 const note: UiEntry = { kind: 'note', text: 'settled' }
 const streaming: UiEntry = { kind: 'assistant', turn: 1, step: 1, text: 'partial', finalized: false }
@@ -76,14 +77,22 @@ describe('inline renderer', () => {
 })
 
 describe('inline command semantics', () => {
-  it('prints /activity details instead of rewriting history', async () => {
+  it('toggles an expanded task panel without touching printed history', async () => {
     const tty = await paintApp({ turns: 1, renderMode: 'inline' })
     try {
+      const before = tty.screen()
+      expect(before).not.toContain('Task 1')
       await tty.send('/activity 1')
       await tty.send('\r')
-      expect(tty.screen()).toContain('/activity 1')
-      // The original answer stays; the detail is printed below it.
-      expect(tty.screen()).toContain('answer 01')
+      const opened = tty.screen()
+      expect(opened).toContain('Task 1')
+      // The printed transcript is untouched; the panel is added on top of it.
+      expect(opened).toContain('answer 01')
+      await tty.send('/activity 1')
+      await tty.send('\r')
+      const closed = tty.screen()
+      expect(closed).not.toContain('Task 1')
+      expect(closed).toContain('answer 01')
     } finally { tty.unmount() }
   })
 
@@ -94,6 +103,34 @@ describe('inline command semantics', () => {
       await tty.send('\r')
       expect(tty.screen()).toContain('Entry 1')
       expect(tty.screen()).toContain('question 01')
+    } finally { tty.unmount() }
+  })
+})
+
+describe('inline live-region budget', () => {
+  it('keeps the tallest suffix of the in-flight tail within budget', () => {
+    const tall: UiEntry = { kind: 'note', text: 'x' }
+    const rows = (entries: readonly UiEntry[]) => entries.length
+    expect(tailToBudget([tall, tall, tall], 80, false, 2).length).toBeLessThanOrEqual(2)
+    expect(rows(tailToBudget([], 80, false, 2))).toBe(0)
+    // Keeps the newest entries — the tail — not the oldest.
+    const kept = tailToBudget([tall, tall, tall], 80, false, 1)
+    expect(kept.length).toBe(1)
+  })
+
+  it('keeps the first entries of an expanded panel within budget', () => {
+    const first: UiEntry = { kind: 'note', text: 'first' }
+    const second: UiEntry = { kind: 'note', text: 'second' }
+    expect(headToBudget([first, second], 80, false, 1).map(e => e.kind)).toEqual(['note'])
+    expect(headToBudget([], 80, false, 3)).toEqual([])
+  })
+
+  it('never lets a long streamed answer trigger Ink clearTerminal (scrollback wipe)', async () => {
+    const tty = await paintApp({ turns: 1, rows: 24, renderMode: 'inline', debug: false })
+    try {
+      const long = Array.from({ length: 40 }, (_, i) => `line ${i + 1}`).join('\n')
+      await tty.stream(long)
+      expect(tty.written()).not.toContain('\u001b[3J')
     } finally { tty.unmount() }
   })
 })
