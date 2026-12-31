@@ -33,11 +33,14 @@ import { isLang, type Lang } from '../core/i18n.ts'
 import { isHistoryPref, type HistoryPref } from '../core/types.ts'
 import { isThemePref, type ThemePref } from './theme.ts'
 import { isKeybindPref, type KeybindPref } from '../prompt/vim.ts'
+import { isRenderMode, type RenderMode } from './render-mode.ts'
 
 /** Preferences this package reads and writes. */
 export interface Settings {
   notifications?: NotificationMode
   mouse?: MousePreference
+  /** Alternate-screen frame (default) or main-buffer inline rendering. */
+  mode?: RenderMode
   /** Interface language for the TUI's own strings. */
   language: Lang
   /** Which background the colors are chosen for, or `auto` to ask the terminal. */
@@ -146,6 +149,7 @@ export function parseSettings(raw: string | undefined): Settings {
   return {
     ...(isNotificationMode(parsed['notifications']) ? { notifications: parsed['notifications'] } : {}),
     ...(typeof parsed['mouse'] === 'string' && isMousePreference(parsed['mouse']) ? { mouse: parsed['mouse'] } : {}),
+    ...(isRenderMode(parsed['mode']) ? { mode: parsed['mode'] } : {}),
     language: isLang(language) ? language : DEFAULT_SETTINGS.language,
     theme: isThemePref(theme) ? theme : DEFAULT_SETTINGS.theme,
     history: isHistoryPref(history) ? history : DEFAULT_SETTINGS.history,

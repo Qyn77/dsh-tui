@@ -17,6 +17,8 @@ export interface TerminalOptions {
   platform?: NodeJS.Platform
   write?: (text: string) => unknown
   mouse?: MousePreference
+  /** Stay in the terminal's main buffer instead of the alternate screen. */
+  inline?: boolean
   readImage?: (helper: ImageHelper) => Promise<ClipboardImageResult>
 }
 
@@ -25,7 +27,7 @@ export function createTerminalService(options: TerminalOptions = {}) {
   const env = { ...(options.env ?? process.env) }
   const platform = options.platform ?? process.platform
   const environment = detectTerminal(env, platform)
-  const modes = createTerminalModes(options.write ?? (() => {}), environment, options.mouse)
+  const modes = createTerminalModes(options.write ?? (() => {}), environment, options.mouse, options.inline === true)
   const decoder = new TerminalInputDecoder()
   const listeners = new Set<(event: TerminalEvent) => void>()
   const observed = { pointer: false, paste: false, report: false }
@@ -102,6 +104,7 @@ export function createTerminalService(options: TerminalOptions = {}) {
         invalidOverride: environment.invalidOverride, platform: environment.platform,
         remote: environment.remote, wsl: environment.wsl, multiplexer: environment.multiplexer,
         clipboardHost: environment.clipboard, pointerSupport: environment.profile.pointer,
+        renderMode: options.inline === true ? 'inline' : 'screen',
         requestedMode: modes.active ? modes.mode : 'inactive', observed: { ...observed },
         keyboard: 'legacy-vt', emptyPasteImage: environment.profile.emptyPasteImage && !environment.remote }
     },

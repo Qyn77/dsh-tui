@@ -33,6 +33,7 @@ import { installDiagnostics, type DiagnosticRef } from './terminal/diagnostics.t
 import { branchSeed } from './commands/session-branch.ts'
 import { planResume, requestFromEnv, type SwapSession, type SwapResult } from './commands/resume.ts'
 import { readSettings } from './terminal/settings.ts'
+import { resolveRenderMode } from './terminal/render-mode.ts'
 
 /** Stable Cordis plugin name. */
 export const name = 'tui-runner'
@@ -117,7 +118,13 @@ async function run(ctx: Context, config: Config): Promise<void> {
   // place the process touches `~/.dsh/tui.json` on the way in; `/language`,
   // `/theme` and `/history` write it back out. It has moved up here because
   // the theme decides whether the appearance probe runs at all.
-  const { language, theme, history, keybinds, mouse = 'auto', notifications = 'off' } = readSettings()
+  const { language, theme, history, keybinds, mouse = 'auto', notifications = 'off', mode: savedMode } = readSettings()
+  // `--inline`/`--screen` on the app command line beat the saved preference.
+  const renderMode = resolveRenderMode(savedMode)
+  // Inline mode needs the main buffer: the terminal's own scrollback, wheel and
+  // selection own the transcript, so the alternate screen and `?1007` are never
+  // entered. `resolveRenderMode` is the one place that decision is made.
+  const inline = renderMode === 'inline'
   if (!supportsConsole(process.env, process.platform)) {
     throw new Error(catalog(language).output.unsupportedWindowsConsole)
   }
@@ -130,7 +137,7 @@ async function run(ctx: Context, config: Config): Promise<void> {
   // Only `auto` asks: an explicit `dark` or `light` has already decided, and a
   // probe nobody reads is not merely wasted — it is a data listener competing
   // with Ink's reader if the boot ever outruns the deadline.
-  const terminalService = createTerminalService({ mouse, write: text => internals.stdout.write(text) })
+  const terminalService = createTerminalService({ mouse, inline, write: text => internals.stdout.write(text) })
   const detecting = theme === 'auto'
     ? terminalService.detectAppearance({
       stdin: process.stdin,
@@ -360,6 +367,7 @@ async function run(ctx: Context, config: Config): Promise<void> {
           keybinds,
           mouse,
           notifications,
+          renderMode,
           onMousePreferenceChange: (next) => { terminalService.modes.setPreference(next) },
           swapSession,
           forkSession,
@@ -393,7 +401,7 @@ async function run(ctx: Context, config: Config): Promise<void> {
       // The primary screen never gets one: without the alternate screen there
       // is no frame of ours to repair.
       let detachResize: (() => void) | undefined
-      if (alternateScreen) {
+      if (alternateScreen && !inline) {
         detachResize = installResizeOwner({
           stdout: terminal.stdout,
           clear: instance.clear,

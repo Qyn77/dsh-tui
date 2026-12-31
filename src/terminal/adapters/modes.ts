@@ -16,16 +16,24 @@ export function interactionMode(_environment: TerminalEnvironment, preference: M
   return preference === 'on' ? 'mouse' : 'alternate'
 }
 
-/** Single lifecycle owner. Cleanup is idempotent, including a failed enter write. */
+/**
+ * Single lifecycle owner. Cleanup is idempotent, including a failed enter write.
+ *
+ * Inline mode (`inline: true`) stays in the terminal's main buffer: no
+ * alternate screen and no DECSET 1007 request, so the terminal's own wheel,
+ * selection and scrollback apply to the transcript. Bracketed paste and
+ * autowrap stay owned here in both modes — they are input/output hygiene, not
+ * screen ownership.
+ */
 export function createTerminalModes(write: (text: string) => unknown, environment: TerminalEnvironment,
-  preference: MousePreference = 'auto') {
+  preference: MousePreference = 'auto', inline = false) {
   let active = false
   let disposed = false
   let current = preference
   const leave = () => {
     if (!active) return
     active = false
-    write(VT.wrapOn + VT.pasteOff + MOUSE_MODE_EXIT + VT.cursorOn + VT.leave)
+    write(VT.wrapOn + VT.pasteOff + MOUSE_MODE_EXIT + VT.cursorOn + (inline ? '' : VT.leave))
   }
   return {
     get active() { return active },
@@ -33,12 +41,16 @@ export function createTerminalModes(write: (text: string) => unknown, environmen
     enter() {
       if (active || disposed) return
       active = true
+      if (inline) {
+        write(VT.wrapOff + VT.pasteOn + VT.cursorOff)
+        return
+      }
       write(VT.enter + mouseModeSequence(interactionMode(environment, current)) + VT.wrapOff + VT.pasteOn + VT.cursorOff)
     },
     setPreference(next: MousePreference) {
       if (disposed) return
       current = next
-      if (active) write(mouseModeSequence(interactionMode(environment, next)))
+      if (active && !inline) write(mouseModeSequence(interactionMode(environment, next)))
     },
     suspend: leave,
     dispose() { if (disposed) return; disposed = true; leave() },

@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest'
+import { isRenderMode, resolveRenderMode } from '../src/terminal/render-mode.ts'
+import { isMutableEntry, settledCount } from '../src/terminal/inline.ts'
+import type { UiEntry } from '../src/core/types.ts'
+import { paintApp } from './fake-tty.ts'
+
+const note: UiEntry = { kind: 'note', text: 'settled' }
+const streaming: UiEntry = { kind: 'assistant', turn: 1, step: 1, text: 'partial', finalized: false }
+const finalized: UiEntry = { kind: 'assistant', turn: 1, step: 1, text: 'done', finalized: true }
+const runningTool = (): UiEntry => ({ kind: 'tool', callId: 'c1' as never, name: 'read', args: '{}', turn: 1, step: 1, status: 'running' })
+const doneTool = (): UiEntry => ({ kind: 'tool', callId: 'c1' as never, name: 'read', args: '{}', turn: 1, step: 1, status: 'ok' })
+
+describe('render mode policy', () => {
+  it('parses render-mode preferences', () => {
+    expect(isRenderMode('inline')).toBe(true)
+    expect(isRenderMode('screen')).toBe(true)
+    expect(isRenderMode('auto')).toBe(false)
+    expect(isRenderMode(undefined)).toBe(false)
+  })
+
+  it('resolves the mode from env, a flag, then the saved preference', () => {
+    expect(resolveRenderMode(undefined, {}, [])).toBe('screen')
+    expect(resolveRenderMode('inline', {}, [])).toBe('inline')
+    expect(resolveRenderMode('screen', { DSH_TUI_MODE: 'inline' }, [])).toBe('inline')
+    expect(resolveRenderMode('inline', {}, ['node', 'dsh', '--screen'])).toBe('screen')
+    expect(resolveRenderMode('screen', { DSH_TUI_MODE: 'bogus' }, [])).toBe('screen')
+  })
+})
+
+describe('settled prefix', () => {
+  it('treats in-flight entries as mutable and settled entries as printable', () => {
+    expect(isMutableEntry(streaming, true)).toBe(true)
+    expect(isMutableEntry(finalized, true)).toBe(false)
+    expect(isMutableEntry(runningTool(), true)).toBe(true)
+    expect(isMutableEntry(doneTool(), true)).toBe(false)
+    expect(isMutableEntry({ kind: 'compaction', stage: 'start' }, true)).toBe(true)
+    expect(isMutableEntry({ kind: 'compaction', stage: 'end' }, true)).toBe(false)
+    // A trailing todo list can still be replaced by the next todo/write snapshot.
+    expect(isMutableEntry({ kind: 'todo', todos: [] }, true)).toBe(true)
+    expect(isMutableEntry({ kind: 'todo', todos: [] }, false)).toBe(false)
+  })
+
+  it('counts only the settled prefix before the first mutable entry', () => {
+    expect(settledCount([])).toBe(0)
+    expect(settledCount([note, finalized, streaming])).toBe(2)
+    expect(settledCount([note, runningTool(), note])).toBe(1)
+    expect(settledCount([note, finalized])).toBe(2)
+  })
+})
+
+describe('inline renderer', () => {
+  it('prints settled entries and keeps the prompt at the bottom', async () => {
+    const tty = await paintApp({ turns: 2, renderMode: 'inline' })
+    try {
+      const screen = tty.screen()
+      expect(screen).toContain('answer 01')
+      expect(screen).toContain('answer 02')
+      expect(screen).toContain('Ask dsh anything')
+      // The banner is printed once, as the first ledger item, not repeated per turn.
+      expect(screen).toContain('探索未至之境')
+      expect(screen.match(/探索未至之境/g)?.length).toBe(1)
+    } finally { tty.unmount() }
+  })
+
+  it('streams the live answer, then prints it once settled', async () => {
+    const tty = await paintApp({ turns: 0, renderMode: 'inline' })
+    try {
+      await tty.stream('hel')
+      await tty.stream('lo')
+      expect(tty.screen()).toContain('hello')
+      await tty.finalize('hello')
+      const settled = tty.screen()
+      expect(settled).toContain('hello')
+    } finally { tty.unmount() }
+  })
+})

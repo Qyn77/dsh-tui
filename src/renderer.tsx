@@ -33,6 +33,9 @@ import { createUserMessage, type ToolCallId } from '@deepseek-ai/dsh-llm'
 import { entryText, searchTranscript } from './commands/transcript.ts'
 import type { HistoryPref, UiEntry } from './core/types.ts'
 import { MessageList } from './components/MessageList.tsx'
+import { InlineTranscript } from './components/InlineTranscript.tsx'
+import { useInlineTranscript } from './hooks/useInlineTranscript.ts'
+import { type RenderMode } from './terminal/render-mode.ts'
 import { Prompt } from './components/Prompt.tsx'
 import { StatusBar } from './components/StatusBar.tsx'
 import { Banner } from './components/Banner.tsx'
@@ -81,6 +84,8 @@ export interface AppProps {
   forkSession?: (turn?: number) => Promise<SwapResult>
   mouse?: MousePreference
   onMousePreferenceChange?: (pref: MousePreference) => void
+  /** Alternate-screen frame (default) or main-buffer inline transcript. */
+  renderMode?: RenderMode
   ctx: Context
   agent: Agent
   /**
@@ -202,6 +207,7 @@ const AppBody: FC<AppProps> = ({
   keybinds: initialKeybindPref = 'default',
   mouse: initialMousePref = 'auto',
   onMousePreferenceChange,
+  renderMode = 'screen',
   appearance: detected = 'dark',
   swapSession,
   forkSession,
@@ -450,7 +456,34 @@ const AppBody: FC<AppProps> = ({
   const [inspectionIndex, setInspectionIndex] = useState(0)
   const [jumpTarget, setJumpTarget] = useState<UiEntry | undefined>()
   const [expandedTasks, setExpandedTasks] = useState<ReadonlySet<number>>(new Set())
+  // Inline mode prints instead of rearranging the screen: the terminal's
+  // scrollback cannot be addressed, so an inspection or a jump becomes a new
+  // transcript entry rather than a view swap. The alternate-screen renderer
+  // keeps its in-place view.
+  const inlinePrint = useCallback((input: string, text: string) => {
+    appendEntry({ kind: 'command', input, text, failed: false })
+  }, [appendEntry])
+
+  // Inline mode cannot rewrite already-printed rows, so `/activity N` prints
+  // that task's detail entries below the current output instead of toggling a
+  // projection. The alternate-screen renderer keeps its in-place disclosure.
+  const printActivity = useCallback((turn: number | 'all') => {
+    const turns = turn === 'all' ? new Set(state.tasks?.map(task => task.turn)) : new Set([turn])
+    for (const task of state.tasks ?? []) {
+      if (!turns.has(task.turn) || task.endIndex === undefined) continue
+      const details = state.entries.slice(task.startIndex, task.endIndex).flatMap((entry) => {
+        if (entry.kind === 'user' || entry.kind === 'command' || entry.kind === 'activity') return []
+        if (entry.kind === 'assistant' && entry.text.trim() === '' && !entry.reasoning) return []
+        return [entryText(entry)]
+      })
+      if (details.length > 0) inlinePrint(`/activity ${task.turn}`, details.join('\n\n'))
+    }
+  }, [state.tasks, state.entries, inlinePrint])
   const setActivity = useCallback((value: number | 'all' | 'none') => {
+    if (renderMode === 'inline') {
+      if (value !== 'none') printActivity(value)
+      return
+    }
     setExpandedTasks((previous) => {
       if (value === 'none') return new Set()
       if (value === 'all') return new Set(state.tasks?.map(task => task.turn))
@@ -459,31 +492,47 @@ const AppBody: FC<AppProps> = ({
       else next.add(value)
       return next
     })
-  }, [state.tasks])
+  }, [state.tasks, renderMode, printActivity])
   useEffect(() => { setExpandedTasks(new Set()) }, [agent.session])
+  // Inline mode prints raw entries as they arrive: `activityView` collapses a
+  // finished task's detail rows back out of the list, which is a rewrite the
+  // main buffer cannot perform once they were printed. `/activity N` prints
+  // those rows again instead (see `printActivity`).
   const transcript = useMemo(() => inspection ? {
     ...state, entries: [{ kind: 'command' as const,
       input: inspectionIndex < 0 ? strings.contextView.inspector : strings.transcript.inspect(inspectionIndex + 1),
       text: entryText(inspection), failed: false }],
-  } : activityView(state, expandedTasks), [state, expandedTasks, inspection, inspectionIndex, strings])
+  } : renderMode === 'inline' ? state : activityView(state, expandedTasks),
+  [state, expandedTasks, inspection, inspectionIndex, strings, renderMode])
   const inspectContext = useCallback((title: string, text: string) => {
+    if (renderMode === 'inline') { inlinePrint(title, text); return }
     setInspection({ kind: 'command', input: title, text, failed: false })
     setInspectionIndex(-1)
     setJumpTarget(undefined)
-  }, [])
+  }, [renderMode, inlinePrint])
   const inspectEntry = useCallback((index: number) => {
+    if (renderMode === 'inline') {
+      const entry = state.entries[index]
+      if (entry !== undefined) inlinePrint(strings.transcript.inspect(index + 1), entryText(entry))
+      return
+    }
     setSelectedIndex(index)
     setInspection(state.entries[index])
     setInspectionIndex(index)
     setJumpTarget(undefined)
-  }, [state.entries])
+  }, [renderMode, inlinePrint, state.entries, strings.transcript])
   const jumpEntry = useCallback((index: number) => {
+    if (renderMode === 'inline') {
+      const entry = state.entries[index]
+      if (entry !== undefined) inlinePrint(strings.transcript.inspect(index + 1), entryText(entry))
+      return
+    }
     setBrowseFull(true)
     setSelectedIndex(index)
     setInspection(undefined)
     setExpandedTasks(new Set(state.tasks?.map(task => task.turn)))
     setJumpTarget(state.entries[index])
-  }, [state.entries, state.tasks])
+  }, [renderMode, inlinePrint, state.entries, state.tasks, strings.transcript])
   useEffect(() => {
     setInspection(undefined)
     setJumpTarget(undefined)
@@ -532,9 +581,17 @@ const AppBody: FC<AppProps> = ({
   const pendingSteps = agent.inbox?.nextStep.length ?? 0
   const scroll = useMessageListScroll({
     active: !browser,
-    arrowsScroll: !promptClaimsArrows,
+    // Inline mode has no app-owned viewport: the terminal's scrollback handles
+    // the wheel and PageUp/PageDown, so ↑/↓ must not be consumed by a scroll
+    // intent. Ctrl-O (`/verbose`) still rides this hook.
+    arrowsScroll: !promptClaimsArrows && renderMode !== 'inline',
     ctrlUScrolls: !promptFilled,
   })
+
+  // Inline mode's ledger; idle in the alternate-screen renderer, but hooks
+  // cannot be conditional so it is always called.
+  const [inlineReset, setInlineReset] = useState(0)
+  const inlineTranscript = useInlineTranscript(transcript.entries, agent.id, inlineReset)
 
 
   // Ink's frame eraser is cursor-relative, so a terminal that rewraps the
@@ -546,6 +603,7 @@ const AppBody: FC<AppProps> = ({
 
   const clearView = useCallback(() => {
     resetView()
+    setInlineReset(value => value + 1)
     setSelectedIndex(undefined)
     setSearchMatches([])
     setBrowseFull(false)
@@ -958,6 +1016,95 @@ const AppBody: FC<AppProps> = ({
       <AppProviders lang={lang} appearance={appearance}>
         <Box marginRight={1}>
           <Prompt active={false} onSubmit={() => {}} spinnerFrame={spinnerFrame} />
+        </Box>
+      </AppProviders>
+    )
+  }
+
+  // The input block is the same element in both renderers: the prompt and the
+  // approval card sit at the bottom of the live region, with the one-row hint
+  // above them. Extracted so the inline branch below does not grow a second
+  // copy that drifts from this one.
+  const promptProps = {
+    key: agent.id,
+    editExternally,
+    pasteImage: pasteImage ?? terminal.readClipboardImage,
+    onInputNotice: (text: string) => { appendEntry({ kind: 'note', tone: 'warn', text }) },
+    draftChannel,
+    onDraftFailure,
+    cwd,
+    active: !browser && !shell.running && approvals.pending.length === 0,
+    busy: state.status === 'running' || shell.running,
+    onSubmit,
+    spinnerFrame,
+    onArrowClaimChange: setPromptClaimsArrows,
+    onFilledChange: setPromptFilled,
+    onEscClaimChange: setPromptClaimsEsc,
+    keybinds: keybindPref,
+    onOverlayRowsChange: setPromptOverlayRows,
+    extraCommands: registryRows,
+    commandMenus: commandMenus(strings, { language: lang, theme: themePref, keybinds: keybindPref,
+      mouse: mousePref, notify: notificationMode, verbose: scroll.expanded ? 'on' : 'off', history: historyPref,
+      approval: service(ctx, 'approval')?.overrideOf(agent.session) }, {
+      tabs: tabs?.ids, checkpoints: checkpointRows, root: promptCommand, state, fullState, historyReady, sessionId: agent.id,
+      sessions: managementCommands, resumeSessions: sessionCommands,
+      models: modelRowsForPicker, providers: service(ctx, 'llm')?.listProviders(),
+      plugins: promptCommand === '/plugins' ? describePlugins(service(ctx, 'loader')?.entries() ?? []) : [],
+      mcpServers: patchedServers, mcpPresets: mcpPresetRows(preset => strings.output.mcpPresets[preset.descriptionKey]),
+      queue: agent.inbox?.nextTurn.map(message => ({ id: message.id, text: userMessageText(message) })),
+      currentContext: promptCommand === '/context' ? agent.session.deriveMessages() : [],
+      requestContext: promptCommand === '/context' ? contextRequest?.(agent.id)?.messages : [],
+      failedDraft: failedDraftRef.current !== undefined, activity: expandedTasks,
+    }),
+    sessionCommands,
+    onValueChange: onPromptValue,
+    restoreDraft: draftRequest?.sessionId === agent.id ? draftRequest : undefined,
+    skillCommands: skillRowsForPicker,
+    permissionCommands: permissionRowsForPicker,
+    onCyclePermission: permissionRowsForPicker.length > 1 ? cyclePermission : undefined,
+    modelCommands: modelRowsForPicker,
+  }
+
+  const hintRow = (
+    <Box paddingX={1} height={1} flexShrink={0}>
+      {exitArmed
+        ? (
+          <Text color="yellow" wrap="truncate">
+            {strings.interrupt.confirmExit}
+          </Text>
+        )
+        : scroll.atTail
+          ? (pendingTurns + pendingSteps > 0 ? <Text dimColor wrap="truncate">{strings.queue.pending(pendingTurns, pendingSteps)}</Text> : <Text dimColor wrap="truncate">{strings.browser.shortcuts}</Text>)
+          : (
+            <Text color="yellow" dimColor wrap="truncate">
+              {strings.scroll.hint(scroll.offset)}
+            </Text>
+          )}
+    </Box>
+  )
+
+  if (renderMode === 'inline') {
+    const inline = inlineTranscript
+    return (
+      <AppProviders lang={lang} appearance={appearance}>
+        <Box flexDirection="column" marginRight={1}>
+          <InlineTranscript
+            committed={inline.committed}
+            live={inline.live}
+            epoch={inline.epoch}
+            columns={stdout.columns ?? 80}
+            expanded={scroll.expanded}
+            banner={<Banner cwd={cwd} selection={selection} sessionId={agent.id} />}
+          >
+            {hintRow}
+            <ApprovalPrompt
+              pending={approvals.pending}
+              onAnswer={approvals.answer}
+              argsFor={argsForCall}
+              diffsFor={diffsForCall}
+            />
+            <Prompt {...promptProps} />
+          </InlineTranscript>
         </Box>
       </AppProviders>
     )

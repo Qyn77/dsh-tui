@@ -307,6 +307,8 @@ export interface PaintOptions {
    * (the other is an empty catalogue, `models: []`).
    */
   models?: readonly string[]
+  /** Alternate-screen frame (default) or main-buffer inline transcript. */
+  renderMode?: import('../src/terminal/render-mode.ts').RenderMode
   /**
    * Ink's `debug` render mode, on by default because it writes each frame as
    * one plain chunk and that is what makes `screen()` readable.
@@ -380,7 +382,7 @@ export async function paintApp(
     turns = 0, rows = 40, columns = 100, notice, tty = true, lang = 'en', inject, debug = true,
     appearance = 'dark', themePref = 'auto', keybinds = 'default', steer, followup, cancel,
     skills = DEFAULT_SKILLS, preset, directory, inbox, registryCommands: pluginCommands, models, drafts, sessionLibrary,
-    pasteImage, editExternally, contextRequest, terminalProfile,
+    pasteImage, editExternally, contextRequest, terminalProfile, renderMode,
   }: PaintOptions = {},
 ): Promise<Painted> {
   const stdout = fakeStdout(columns, rows)
@@ -464,7 +466,9 @@ export async function paintApp(
       pasteImage,
       terminalService: createTerminalService({
         env: { ...process.env, ...(terminalProfile ? { DSH_TUI_TERMINAL: terminalProfile } : {}) },
+        inline: renderMode === 'inline',
       }),
+      ...renderMode === undefined ? {} : { renderMode },
       drafts,
       sessionLibrary,
       exit: () => {},

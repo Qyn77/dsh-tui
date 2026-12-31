@@ -25,3 +25,21 @@ it('attempts cleanup after a failed entry write', () => {
   expect(() => { modes.enter() }).toThrow('write')
   modes.dispose(); expect(writes.at(-1)).toContain(VT.leave)
 })
+
+it('keeps inline mode in the main buffer without alternate-screen sequences', () => {
+  const writes: string[] = []
+  const env = detectTerminal({ TERM_PROGRAM: 'Apple_Terminal' }, 'darwin')
+  const modes = createTerminalModes(s => writes.push(s), env, 'auto', true)
+  modes.enter()
+  // No alternate screen, no wheel-reporting request: the terminal owns the
+  // transcript's wheel, selection and scrollback.
+  expect(writes[0]).toBe(VT.wrapOff + VT.pasteOn + VT.cursorOff)
+  expect(writes.join('')).not.toContain('1049')
+  expect(writes.join('')).not.toContain('1007')
+  // Toggling the mouse preference while inline must not write reporting modes.
+  modes.setPreference('on')
+  expect(writes).toHaveLength(1)
+  modes.dispose()
+  expect(writes.at(-1)).toContain(VT.wrapOn + VT.pasteOff)
+  expect(writes.at(-1)).not.toContain(VT.leave)
+})

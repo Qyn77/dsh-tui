@@ -745,7 +745,7 @@ function ShellLine({ entry, maxLines }: {
  * whole mounted window — worth doing now that each of those subtrees is a
  * markdown document rather than a single `Text`.
  */
-const Entry = React.memo(function Entry({ entry, maxLines, width }: {
+export const Entry = React.memo(function Entry({ entry, maxLines, width }: {
   entry: UiEntry
   maxLines: number
   width: number
