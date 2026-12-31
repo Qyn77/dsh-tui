@@ -115,8 +115,10 @@ tractable:
   already includes `/activity`, `/inspect`, `/search` results.
 
 So the contract change is: **settled output is append-only; only the live region
-mutates.** `/activity N` prints the expanded task below the cursor instead of
-rewriting the summary line. `/verbose` similarly changes future output only.
+mutates.** `/activity N` toggles that task's detail panel in the live region,
+above the footer, so it can be hidden again; the printed summary line and the
+transcript below it are never rewritten. `/verbose` similarly changes future
+output only.
 
 ### 3. Scroll, offset, viewport
 

@@ -139,7 +139,7 @@ Windows 一键命令、参数、API Key 配置和故障恢复见 **[安装指南
 
 后台诊断写入 `DSH_HOME` 下的 `tui.log`（默认 `~/.dsh/tui.log`）。开启鼠标上报后可点击任务摘要展开，F2 可恢复原生文字选择。
 
-**内联模式。** 设置 `DSH_TUI_MODE=inline`（或 `~/.dsh/tui.json` 里的 `"mode": "inline"`），对话会画在终端主缓冲区而不是备用屏：终端自己的 scrollback、滚轮和拖选就是对话的历史，不再依赖 Terminal.app 的开关或 `?1007`。已打印条目只追加不回改；`/activity`、`/inspect`、`/jump` 改为打印。`DSH_TUI_MODE=screen` 或 `"mode": "screen"` 切回全屏渲染器（仍是默认）。详见 [docs/INLINE-MODE.md](docs/INLINE-MODE.md)。
+**内联模式。** 设置 `DSH_TUI_MODE=inline`（或 `~/.dsh/tui.json` 里的 `"mode": "inline"`），对话会画在终端主缓冲区而不是备用屏：终端自己的 scrollback、滚轮和拖选就是对话的历史，不再依赖 Terminal.app 的开关或 `?1007`。已打印条目只追加不回改；`/activity N` 在实时区域切换展开/收起，`/inspect`、`/jump` 改为打印。`DSH_TUI_MODE=screen` 或 `"mode": "screen"` 切回全屏渲染器（仍是默认）。详见 [docs/INLINE-MODE.md](docs/INLINE-MODE.md)。
 
 人工验收：[docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)。
 
