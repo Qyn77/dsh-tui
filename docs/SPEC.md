@@ -105,10 +105,12 @@ Each zone has a fixed role and stays in that role forever:
   `useMessageListScroll` also still understands SGR reports, so a terminal
   configured to send them scrolls too.
 
-  This dependence on `?1007` is the reason an **inline (main-buffer) rendering
-  mode** is tracked in Part 2: without the alternate screen the transcript is
-  ordinary terminal output and wheel, selection and scrollback are all native,
-  needing neither `?1007` nor mouse reporting.
+  This dependence on `?1007` is why an **inline (main-buffer) rendering mode**
+  exists (opt-in, `DSH_TUI_MODE=inline` / `"mode": "inline"`, see
+  [INLINE-MODE.md](INLINE-MODE.md)): without the alternate screen the transcript
+  is ordinary terminal output and wheel, selection and scrollback are all
+  native, needing neither `?1007` nor mouse reporting. The default renderer
+  stays the full-frame alternate screen; Part 2 tracks promoting it.
 
   When prompt history lands (v0.2) it takes `↑`/`↓` back on a single row too,
   and the wheel will need a different answer than cursor keys.
@@ -1504,7 +1506,7 @@ continues to take priority over cosmetic redesign.
 | High · first | Runtime build identity and installation source | Show the running build commit, profile and resolved plugin path in diagnostics. Distinguish an installed artifact from a source checkout, including builds sharing the same package version. Verify against the actual loaded module rather than the current working directory's Git branch. | Implemented · `/terminal` build fingerprint and provenance |
 | High · second | Interactive search results | Keep the search query free text; offer selectable results with previews, direct navigation and highlighted matches. Preserve the reading position and reveal collapsed content when selecting a hit. `/search` and `/jump` already exist; this adds the result interaction. | Implemented · F3 and `/search`, highlighted previews, identity-safe navigation |
 | High · third | Contextual message actions | Select a transcript message, then choose copy, full inspection, recorded changes or export from one nearby menu. Reuse existing handlers and stable selection rules; do not require choosing the action command first. | Implemented · F4, snapshot-bound actions |
-| High · first (new) | Inline (main-buffer) rendering mode | Drop the alternate screen for a normal-buffer renderer so the transcript is ordinary terminal output: wheel, text selection and scrollback are native on every emulator, needing neither `?1007` nor mouse reporting. Must keep the current prompt folded at the top of the live region; decide how StatusBar and the collapsed task summary re-render on entry change; keep `/search`, `/inspect`, overlays and resize working; fall back to the alternate screen when the terminal lacks scrollback or the window is too short. See [lessons/alternate-scroll-portability.md](lessons/alternate-scroll-portability.md). | Proposed · not started |
+| High · first (new) | Inline (main-buffer) rendering mode | Drop the alternate screen for a normal-buffer renderer so the transcript is ordinary terminal output: wheel, text selection and scrollback are native on every emulator, needing neither `?1007` nor mouse reporting. Settled entries print once via `<Static>`; the live region holds the in-flight entry, hint row, approval card and prompt; `/activity`, `/inspect`, `/jump` print instead of rewriting; `/clear` starts a fresh ledger. Opt-in via `DSH_TUI_MODE=inline` / `mode` in `~/.dsh/tui.json`. Remaining: promote to default after native acceptance, decide `/verbose` and short-window fallback. See [INLINE-MODE.md](INLINE-MODE.md). | Implemented opt-in · 2026-12-31 |
 | High · parallel acceptance | Native terminal acceptance | Exercise Terminal.app and VS Code first, then the remaining terminal/transport matrix in TERMINAL-ADAPTERS.md. Record app/environment versions and results for paste, mouse disclosure, text selection, resize, scrolling and shutdown. Profile unit tests and real PTY replay do not establish native GUI compatibility. | 12 profile PTY checks passed; native GUI checks pending ([matrix](TERMINAL-ACCEPTANCE.md)) |
 | Medium | Attachment management | Select an individual attachment to remove, open a local preview where supported, and identify missing files before submission. Names/counts/sizes and Ctrl-X removal already exist; expose these operations through a focused attachment list. Keep remote-host capability limits explicit. | Implemented · F5, selected removal/undo, supported local preview |
 | Medium | Selective file checkpoints and restoration | Design capture and restoration boundaries first. Preview the affected files, detect later user edits and refuse silent overwrites; separate conversation branching from restoring filesystem state. Never imply external side effects are reversible. | Implemented · explicit single-file capture/seal/preview/confirm; see FILE-CHECKPOINTS.md for concurrency limits |

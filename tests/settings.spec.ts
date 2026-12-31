@@ -118,6 +118,12 @@ describe('parseSettings', () => {
     expect(parseSettings('{"language":42}')).toEqual(DEFAULT_SETTINGS)
   })
 
+  it('reads the inline render mode preference', () => {
+    expect(parseSettings('{"mode":"inline"}').mode).toBe('inline')
+    expect(parseSettings('{"mode":"screen"}').mode).toBe('screen')
+    expect(parseSettings('{"mode":"bogus"}').mode).toBeUndefined()
+  })
+
   it('ignores keys it does not know', () => {
     expect(parseSettings('{"language":"zh","future":{"a":1}}'))
       .toEqual({ language: 'zh', theme: 'auto', history: 'show', keybinds: 'default' })

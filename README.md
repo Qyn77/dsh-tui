@@ -146,6 +146,8 @@ Terminal differences are handled by the adapter layer. Under `/mouse auto` (the 
 
 Background diagnostics are recorded in `tui.log` under `DSH_HOME` (normally `~/.dsh/tui.log`). With mouse reporting enabled, click a task summary to expand it; F2 restores native text selection.
 
+**Inline mode.** Set `DSH_TUI_MODE=inline` (or `"mode": "inline"` in `~/.dsh/tui.json`) to draw the transcript in the terminal's main buffer instead of the alternate screen: the terminal's own scrollback, wheel and drag-selection own the conversation on every emulator, so the Terminal.app switch and `?1007` no longer matter. Printed entries are append-only; `/activity`, `/inspect` and `/jump` print instead of rewriting. `DSH_TUI_MODE=screen` or `"mode": "screen"` returns to the full-frame renderer, which stays the default. See [docs/INLINE-MODE.md](docs/INLINE-MODE.md).
+
 Manual acceptance: [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
 
 Drafts autosave per session under `DSH_HOME/tui-drafts` and restore when that session is resumed. Submitting clears the saved draft.

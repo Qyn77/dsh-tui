@@ -1,13 +1,58 @@
-# Inline (main-buffer) rendering mode — assessment
+# Inline (main-buffer) rendering mode
 
-Status: proposal, not implemented · recorded 2026-12-31
+Status: implemented, opt-in (2026-12-31) · default remains the alternate-screen
+renderer
 
 The user asked for the "inline" route after the alternate-screen wheel problem
 ([lessons/alternate-scroll-portability.md](lessons/alternate-scroll-portability.md)):
 render the transcript into the terminal's **normal buffer** so wheel, text
 selection and scrollback are native on every emulator and need neither `?1007`
-nor mouse reporting. This file answers "how big is it" before any code is
-written.
+nor mouse reporting. The first part of this file answers "how big is it" (the
+original assessment); the second records what was actually built.
+
+## How to turn it on
+
+- `DSH_TUI_MODE=inline dsh --profile tui` (or `--inline` passed through the
+  launcher), or set `"mode": "inline"` in `~/.dsh/tui.json`.
+- `/terminal` reports `"renderMode": "inline"` and `requestedMode` stays
+  `"inactive"` (no mouse reporting, no `?1007`, no alternate screen).
+- Back to the full frame with `DSH_TUI_MODE=screen`, `--screen`, or
+  `"mode": "screen"`.
+
+## What was built
+
+- `src/terminal/render-mode.ts` — mode vocabulary and resolution (env → flag →
+  saved preference → `screen`).
+- `src/terminal/inline.ts` — which entries are still mutable; the settled
+  prefix is `settledCount(entries)`.
+- `src/hooks/useInlineTranscript.ts` — ledger: committed entries (printed once)
+  plus the live tail; a reset (`/clear`, session switch) bumps the epoch and
+  remounts `<Static>`.
+- `src/components/InlineTranscript.tsx` — one `<Static>` for the banner and
+  settled entries (Ink allows one `staticNode` per tree), the live tail and the
+  footer (hint row or browser, approval card, prompt) under it.
+- `renderer.tsx` — an inline branch when `renderMode === 'inline'`;
+  `index.ts` passes the mode and tells `createTerminalService({ inline })` to
+  skip `?1049h`/`?1007h`; `modes.ts` owns that skip.
+- `/activity`, `/inspect`, `/jump` print instead of rewriting in inline mode;
+  `activityView` is bypassed so a finished task's rows are never retracted.
+- Tests: `tests/inline-render.spec.ts`, `tests/terminal-modes.spec.ts`, and the
+  PTY replay run with `DSH_TUI_INLINE=1` (asserts no alternate screen, no 1007,
+  `renderMode: inline`).
+
+## Known limits (first cut)
+
+- `/verbose` and `/clear` are alternate-screen affordances. In inline mode
+  `/clear` starts a fresh ledger (the terminal scrollback above is untouched —
+  nothing can erase what was printed) and `/verbose` does not affect already
+  printed rows.
+- Resize does not repaint printed history; the terminal reflows its own buffer.
+- `/search` still opens the full-screen browser overlay; on close the inline
+  transcript returns.
+- The content is not clipped: the live region is the natural bottom of the
+  terminal. Very short windows rely on the terminal's own scrolling.
+
+The rest of this file is the original assessment, kept for the reasoning.
 
 ## What stays exactly as it is
 

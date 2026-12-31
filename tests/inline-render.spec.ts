@@ -74,3 +74,26 @@ describe('inline renderer', () => {
     } finally { tty.unmount() }
   })
 })
+
+describe('inline command semantics', () => {
+  it('prints /activity details instead of rewriting history', async () => {
+    const tty = await paintApp({ turns: 1, renderMode: 'inline' })
+    try {
+      await tty.send('/activity 1')
+      await tty.send('\r')
+      expect(tty.screen()).toContain('/activity 1')
+      // The original answer stays; the detail is printed below it.
+      expect(tty.screen()).toContain('answer 01')
+    } finally { tty.unmount() }
+  })
+
+  it('prints /inspect output as an entry', async () => {
+    const tty = await paintApp({ turns: 1, renderMode: 'inline' })
+    try {
+      await tty.send('/inspect 1')
+      await tty.send('\r')
+      expect(tty.screen()).toContain('Entry 1')
+      expect(tty.screen()).toContain('question 01')
+    } finally { tty.unmount() }
+  })
+})
