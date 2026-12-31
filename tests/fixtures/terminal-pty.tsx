@@ -14,7 +14,7 @@ provideHistory(ctx, () => session)
 ctx.provide('agentDefaultModel', { currentSelection: () => ({ provider: 'fixture', model: 'fixture' }) } as never)
 let submissions = 0
 let imageReads = 0
-const terminal = createTerminalService({ write: text => process.stdout.write(text) })
+const terminal = createTerminalService({ write: text => process.stdout.write(text), inline: process.env['DSH_TUI_INLINE'] === '1' })
 const seen: Record<string, number> = {}
 const eventsFd = process.env['DSH_PTY_EVENTS_FD']
 const resized = () => {
@@ -30,7 +30,9 @@ terminal.subscribe((event) => {
 terminal.resume()
 const agent = { id: session.id, session, status: 'idle', on: () => () => {},
   followup: () => { submissions++ }, whenIdle: () => Promise.resolve() }
+const inlineMode = process.env['DSH_TUI_INLINE'] === '1'
 const instance = render(<App ctx={ctx} agent={agent as never} terminalService={terminal}
+  {...inlineMode ? { renderMode: 'inline' as const } : {}}
   lang="en" themePref="dark" appearance="dark"
   onMousePreferenceChange={(next) => { terminal.modes.setPreference(next) }}
   pasteImage={async () => { imageReads++; return { kind: 'empty' } }}

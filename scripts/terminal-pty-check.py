@@ -51,13 +51,15 @@ def read_until(master, output, expected, start, timeout=3, absent=(), drain=None
         output.extend(chunk)
 
 
-def run(profile, entry):
+def run(profile, entry, inline=False):
     with tempfile.TemporaryDirectory(prefix='dsh-pty-home-') as home:
         master, slave = pty.openpty()
         events_read, events_write = os.pipe()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 31, 120, 0, 0))
         env = {k: v for k, v in os.environ.items() if k not in ('TMUX', 'STY', 'SSH_TTY', 'SSH_CONNECTION', 'SSH_CLIENT')}
         env.update(DSH_HOME=home, DSH_TUI_TERMINAL=profile, TERM='xterm-256color', FORCE_COLOR='0', DSH_PTY_EVENTS_FD=str(events_write))
+        if inline:
+            env['DSH_TUI_INLINE'] = '1'
         process = subprocess.Popen(['node', entry], stdin=slave, stdout=slave, stderr=slave, env=env, pass_fds=(events_write,))
         os.close(slave)
         os.close(events_write)
@@ -152,8 +154,14 @@ def run(profile, entry):
             assert result['diagnostics']['requestedMode'] == 'inactive', result
             assert not result['raw'], result
             assert result['dimensions'] == {'columns': 80, 'rows': 24}, result
-            assert '\x1b[?2004l' in text and '\x1b[?1049l' in text, result
-            print(f'PASS {profile}: paste, coalesced controls, Ctrl-C draft clear, image trigger, F2, pointer, resize, nested menus, F3 search, F4 actions, F5 attachments, /terminal, /exit; raw mode restored')
+            assert '\x1b[?2004l' in text and ('\x1b[?1049l' in text or inline), result
+            if inline:
+                assert '\x1b[?1049h' not in text, result
+                assert '\x1b[?1007h' not in text, result
+                assert result['diagnostics']['renderMode'] == 'inline', result
+                print(f'PASS {profile} (inline): transcript printed in the main buffer, no alternate screen or 1007; raw mode restored')
+            else:
+                print(f'PASS {profile}: paste, coalesced controls, Ctrl-C draft clear, image trigger, F2, pointer, resize, nested menus, F3 search, F4 actions, F5 attachments, /terminal, /exit; raw mode restored')
         finally:
             if process.poll() is None:
                 process.kill()
@@ -164,4 +172,4 @@ def run(profile, entry):
 
 if __name__ == '__main__':
     for terminal in (sys.argv[2:] or ['apple', 'vscode', 'generic', 'iterm2', 'windows-terminal', 'vte', 'konsole', 'kitty', 'ghostty', 'wezterm', 'alacritty', 'warp']):
-        run(terminal, os.path.abspath(sys.argv[1]))
+        run(terminal, os.path.abspath(sys.argv[1]), inline=os.environ.get('DSH_TUI_INLINE') == '1')

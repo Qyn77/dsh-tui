@@ -1096,7 +1096,9 @@ const AppBody: FC<AppProps> = ({
             expanded={scroll.expanded}
             banner={<Banner cwd={cwd} selection={selection} sessionId={agent.id} />}
           >
-            {hintRow}
+            {browser
+              ? <TranscriptBrowser key={`browser-${agent.id}`} request={browser} onClose={() => { setBrowser(undefined) }} onAction={browserAction} />
+              : hintRow}
             <ApprovalPrompt
               pending={approvals.pending}
               onAnswer={approvals.answer}
