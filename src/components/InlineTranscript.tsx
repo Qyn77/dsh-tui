@@ -123,6 +123,8 @@ export const InlineTranscript: FC<InlineTranscriptProps> = ({
   const panelCost = shownPanels.reduce((sum, entry) => sum + estimateEntryRows(entry, columns, expanded), 0)
   const shownLive = tailToBudget(live, columns, expanded, Math.max(1, liveBudget - panelCost))
   const liveCost = shownLive.reduce((sum, entry) => sum + estimateEntryRows(entry, columns, expanded), 0)
+  // Sized to its content, capped one row short of the terminal: growing to
+  // `rows` would take Ink's `clearTerminal` path and wipe the scrollback.
   const frameHeight = Math.min(frameCap, Math.max(1, liveCost + panelCost + footerNeed))
 
   return (

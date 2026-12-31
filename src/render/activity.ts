@@ -56,19 +56,41 @@ export function activityView(state: UiState, expanded: ReadonlySet<number>): UiS
 }
 
 /**
- * One finished task's expanded disclosure, as a standalone list for renderers
- * that cannot rewrite printed history (inline / main-buffer mode).
+ * One finished task's hidden detail, as a standalone list for renderers that
+ * cannot rewrite printed history (inline / main-buffer mode).
  *
- * Same content the alternate screen shows when a task is expanded: the
- * `▾ Task N …` summary heading followed by every detail entry. The inline
- * renderer draws this list in its live region, so toggling `/activity N`
- * shows and hides the panel without touching what was already printed.
+ * The panel carries ONLY what the collapsed projection hides: the detail
+ * entries (tool calls, hooks, runtime context, …) and the final answer's
+ * reasoning. The user message, the summary line and the final answer are
+ * already in the printed ledger — repeating them here is what made the panel
+ * look like a duplicated, tangled copy of the transcript.
+ *
+ * The first item is the `▾` summary heading so the panel reads as the opened
+ * state of the task above it.
  * @param state - the current projected state.
  * @param turn - the task's turn number.
- * @returns the panel entries, or an empty list when the task is unknown or still running.
+ * @returns the panel entries, or an empty list when the task is unknown, still running, or has no hidden detail.
  */
 export function activityPanel(state: UiState, turn: number): UiEntry[] {
   const task = state.tasks?.find(candidate => candidate.turn === turn)
   if (task === undefined || task.endIndex === undefined) return []
-  return taskEntries(state.entries.slice(task.startIndex, task.endIndex), task, true)
+  const raw = state.entries.slice(task.startIndex, task.endIndex)
+  const expanded = taskEntries(raw, task, true)
+  const collapsed = taskEntries(raw, task, false)
+  const visible = new Set(collapsed)
+  const hidden = expanded
+    // The summary heading itself is not hidden detail — the collapsed
+    // projection already shows one; a second `Task N` header would read as a
+    // duplicate task.
+    .filter(entry => entry.kind !== 'activity' && !visible.has(entry))
+    .flatMap((entry): UiEntry[] => {
+      if (entry.kind !== 'assistant') return [entry]
+      // The printed ledger already holds this assistant's answer text. Showing
+      // the whole entry again repeats the final answer; keep only the part the
+      // collapse hid — its reasoning, without the `result` header.
+      if (entry.reasoning === undefined || entry.reasoningVisible === false) return []
+      return [{ ...entry, text: '', finalOutput: false, reasoningVisible: true }]
+    })
+  if (hidden.length === 0) return []
+  return hidden
 }

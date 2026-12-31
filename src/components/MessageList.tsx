@@ -326,11 +326,11 @@ function AssistantBlock({ entry }: { entry: Extract<UiEntry, { kind: 'assistant'
     <Row glyph={ASSISTANT_GLYPH} color="magenta">
       <Text wrap="truncate">
         <Text color={entry.finalOutput ? undefined : 'magenta'} bold>{entry.finalOutput ? strings.entries.finalResult : strings.entries.assistant}</Text>
-        <Text color="gray" dimColor>{strings.entries.turnStep(entry.turn, entry.step)}</Text>
+        <Text dimColor>{strings.entries.turnStep(entry.turn, entry.step)}</Text>
         {!entry.finalized && <Text color="yellow">{strings.entries.streaming}</Text>}
       </Text>
       {entry.reasoning && entry.reasoningVisible !== false && <>
-        <Text color="gray">{strings.entries.reasoning}</Text>
+        <Text color="gray" bold>{strings.entries.reasoning}</Text>
         <Markdown source={entry.reasoning} />
       </>}
       {entry.text === '' ? <Text> </Text> : <Markdown source={entry.text} />}
@@ -648,9 +648,11 @@ function RuntimeContextLine({ entry }: { entry: Extract<UiEntry, { kind: 'runtim
     : `${strings.entries.runtimeContext}${entry.plugin ? ` · ${entry.plugin}` : ''}${entry.form ? ` (${entry.form})` : ''}`
   return (
     <Row glyph={NOTE_GLYPH} color="gray" dim>
-      <Text color="gray" dimColor>{header}</Text>
+      {/* One dim treatment, not gray+dim stacked: `gray dim` is dark-on-dark
+          and unreadable on many terminals (SPEC §1.11 secondary text rule). */}
+      <Text dimColor>{header}</Text>
       {entry.preview !== '' && (
-        <Text color="gray" dimColor>{entry.preview}</Text>
+        <Text dimColor>{entry.preview}</Text>
       )}
     </Row>
   )

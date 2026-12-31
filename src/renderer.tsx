@@ -185,6 +185,8 @@ const AppProviders: FC<{ lang: Lang; appearance: Appearance; children: ReactNode
 )
 
 
+const EMPTY_EXPANDED: ReadonlySet<number> = new Set()
+
 export const App: FC<AppProps> = props => <TerminalProvider service={props.terminalService}><AppBody {...props} /></TerminalProvider>
 
 const AppBody: FC<AppProps> = ({
@@ -483,15 +485,17 @@ const AppBody: FC<AppProps> = ({
   // Both renderers use the same projection: completed tasks collapse to a
   // summary plus the final result by default, and `activityView` expands a
   // task only when it is in `expandedTasks`. Inline mode cannot rewrite rows
-  // it already printed, so the live region holds the running task and the
-  // expanded panels; the printed ledger only ever receives the collapsed
-  // projection (see `inlineBarrier`).
+  // it already printed, so its printed ledger ALWAYS receives the collapsed
+  // projection — expanding one task must never commit its detail rows to the
+  // ledger (they would print once and be impossible to retract; the expanded
+  // panel in the live region is the only place detail appears). The alternate
+  // screen shows the expanded projection in place.
   const transcript = useMemo(() => inspection ? {
     ...state, entries: [{ kind: 'command' as const,
       input: inspectionIndex < 0 ? strings.contextView.inspector : strings.transcript.inspect(inspectionIndex + 1),
       text: entryText(inspection), failed: false }],
-  } : activityView(state, expandedTasks),
-  [state, expandedTasks, inspection, inspectionIndex, strings])
+  } : activityView(state, renderMode === 'inline' ? EMPTY_EXPANDED : expandedTasks),
+  [state, expandedTasks, inspection, inspectionIndex, strings, renderMode])
   // Index in the projected transcript where the still-running task begins.
   // Entries at or after it are redrawn live, never printed, so the finished
   // task can collapse to its summary in the next projection.

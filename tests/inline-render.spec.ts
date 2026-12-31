@@ -3,6 +3,7 @@ import { isRenderMode, resolveRenderMode } from '../src/terminal/render-mode.ts'
 import { isMutableEntry, settledCount } from '../src/terminal/inline.ts'
 import type { UiEntry } from '../src/core/types.ts'
 import { paintApp } from './fake-tty.ts'
+import { createAssistantMessage } from '@deepseek-ai/dsh-llm'
 import { headToBudget, tailToBudget } from '../src/components/InlineTranscript.tsx'
 
 const note: UiEntry = { kind: 'note', text: 'settled' }
@@ -156,6 +157,45 @@ describe('inline streaming tail', () => {
       const screen = tty.screen()
       expect(screen).toContain('line 40')
       expect(screen).not.toContain('line 1\n')
+    } finally { tty.unmount() }
+  })
+})
+
+describe('inline expanded panel', () => {
+  it('shows only the hidden detail, never repeating printed content', async () => {
+    const tty = await paintApp({ turns: 0, rows: 50, columns: 120, renderMode: 'inline' })
+    try {
+      await tty.append('turn/start', { turn: 1 })
+      await tty.append('step/start', { turn: 1, step: 1 })
+      await tty.append('user/message', { content: [{ type: 'text', text: '你好啊，你是什么模型啊' }], source: { kind: 'user' } }, { surfaceOp: 'append' })
+      await tty.append('tool/call', { callId: 'c1', name: 'bash', arguments: '{"cmd":"pwd"}', turn: 1, step: 1 })
+      await tty.append('tool/result', { message: { role: 'tool', toolCallId: 'c1', content: [{ type: 'text', text: '/Users/qiao' }], isError: false } }, { surfaceOp: 'append' })
+      await tty.append('assistant/message', {
+        stream: [], turn: 1, step: 1,
+        message: createAssistantMessage({ content: [
+          { type: 'reasoning', text: 'The user is asking a simple question.' },
+          { type: 'text', text: '你好！我是运行在 DeepSeek Harness 里的编程智能体。' },
+        ], source: { provider: 'p', model: 'm' } }),
+      }, { surfaceOp: 'append' })
+      await tty.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+
+      // Collapsed: summary + final answer, no tool call, no reasoning text.
+      const collapsed = tty.screen()
+      expect(collapsed).toContain('Task 1')
+      expect(collapsed).toContain('你好！我是运行在')
+      expect(collapsed).not.toContain('bash')
+      expect(collapsed).not.toContain('Reasoning')
+
+      await tty.send('/activity 1')
+      await tty.send('\r')
+      const opened = tty.screen()
+      // The panel reveals the hidden detail without repeating the user text or
+      // the final answer, and there is exactly one `Task 1` heading.
+      expect(opened).toContain('bash')
+      expect(opened).toContain('Reasoning')
+      expect((opened.match(/你好啊，你是什么模型啊/g) ?? []).length).toBe(1)
+      expect((opened.match(/你好！我是运行在/g) ?? []).length).toBe(1)
+      expect((opened.match(/Task 1/g) ?? []).length).toBe(1)
     } finally { tty.unmount() }
   })
 })
