@@ -134,3 +134,15 @@ describe('inline live-region budget', () => {
     } finally { tty.unmount() }
   })
 })
+
+describe('inline streaming tail', () => {
+  it('shows the newest rows of a long streaming answer, not its head', async () => {
+    const tty = await paintApp({ turns: 0, rows: 24, renderMode: 'inline' })
+    try {
+      for (let i = 1; i <= 40; i += 1) await tty.stream(`line ${i}\n`)
+      const screen = tty.screen()
+      expect(screen).toContain('line 40')
+      expect(screen).not.toContain('line 1\n')
+    } finally { tty.unmount() }
+  })
+})

@@ -117,10 +117,12 @@ export const InlineTranscript: FC<InlineTranscriptProps> = ({
   const frameCap = Math.max(1, terminalRows - 1)
   const footerNeed = footerRows > 0 ? footerRows : 4
   const liveBudget = Math.max(1, frameCap - footerNeed)
-  const shownLive = tailToBudget(live, columns, expanded, liveBudget)
-  const liveCost = shownLive.reduce((sum, entry) => sum + estimateEntryRows(entry, columns, expanded), 0)
-  const shownPanels = headToBudget(panels, columns, expanded, Math.max(1, liveBudget - liveCost))
+  // Panels are the user's explicit request, so they get the budget first; the
+  // in-flight tail fills what is left, keeping its newest rows.
+  const shownPanels = headToBudget(panels, columns, expanded, liveBudget)
   const panelCost = shownPanels.reduce((sum, entry) => sum + estimateEntryRows(entry, columns, expanded), 0)
+  const shownLive = tailToBudget(live, columns, expanded, Math.max(1, liveBudget - panelCost))
+  const liveCost = shownLive.reduce((sum, entry) => sum + estimateEntryRows(entry, columns, expanded), 0)
   const frameHeight = Math.min(frameCap, Math.max(1, liveCost + panelCost + footerNeed))
 
   return (
@@ -134,12 +136,22 @@ export const InlineTranscript: FC<InlineTranscriptProps> = ({
       </Static>
       <Box flexDirection="column" height={frameHeight} overflow="hidden" flexShrink={0}>
         <Box flexDirection="column" flexGrow={1} flexShrink={1} overflow="hidden">
-          {shownLive.map((entry, index) => (
-            <Entry key={`live-${index}`} entry={entry} maxLines={maxLines} width={width} />
-          ))}
           {shownPanels.map((entry, index) => (
             <Entry key={`panel-${index}`} entry={entry} maxLines={maxLines} width={width} />
           ))}
+          {/* `column-reverse` with a shrinkable inner column pins the newest
+              live row to the bottom edge and clips the top, so a long streaming
+              answer shows its tail (the part being written) exactly like the
+              alternate-screen viewport. Ink 5.2.1 needs the content in its own
+              column inside the reversed box; a direct child list works too but
+              measuring the shapes is cheaper with the wrapper. */}
+          <Box flexDirection="column-reverse" flexBasis={0} flexGrow={1} flexShrink={1} overflow="hidden">
+            <Box flexDirection="column" flexShrink={0}>
+              {shownLive.map((entry, index) => (
+                <Entry key={`live-${index}`} entry={entry} maxLines={maxLines} width={width} />
+              ))}
+            </Box>
+          </Box>
         </Box>
         <Box ref={footerRef} flexDirection="column" flexShrink={0}>
           {children}
