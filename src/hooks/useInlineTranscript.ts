@@ -33,11 +33,15 @@ export interface InlineTranscriptState {
  * @param entries - the current projected transcript, in order.
  * @param resetKey - identity of the current view (session id).
  * @param resetToken - bumped by the owner whenever the view is cleared.
+ * @param barrier - index in `entries` at which the still-running task starts;
+ *   entries from here on belong to the in-flight task and are redrawn live
+ *   instead of being printed, so the finished projection can reshape them.
  */
 export function useInlineTranscript(
   entries: readonly UiEntry[],
   resetKey: string,
   resetToken = 0,
+  barrier = entries.length,
 ): InlineTranscriptState {
   const [epoch, setEpoch] = useState(0)
   const [committed, setCommitted] = useState<readonly UiEntry[]>([])
@@ -52,7 +56,8 @@ export function useInlineTranscript(
   }
 
   const committedCount = Math.min(committed.length, entries.length)
-  const settled = settledCount(entries)
+  const limit = Math.max(0, Math.min(barrier, entries.length))
+  const settled = Math.min(settledCount(entries), limit)
   useEffect(() => {
     if (settled > committedCount) {
       setCommitted((previous) => {

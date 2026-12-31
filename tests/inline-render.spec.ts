@@ -77,22 +77,35 @@ describe('inline renderer', () => {
 })
 
 describe('inline command semantics', () => {
-  it('toggles an expanded task panel without touching printed history', async () => {
-    const tty = await paintApp({ turns: 1, renderMode: 'inline' })
+  it('a task is collapsed by default and /activity toggles its detail panel', async () => {
+    const tty = await paintApp({ turns: 0, renderMode: 'inline' })
     try {
-      const before = tty.screen()
-      expect(before).not.toContain('Task 1')
+      await tty.append('turn/start', { turn: 1 })
+      await tty.append('step/start', { turn: 1, step: 1 })
+      await tty.append('user/message', { content: [{ type: 'text', text: '查一下目录' }], source: { kind: 'user' } }, { surfaceOp: 'append' })
+      await tty.append('tool/call', { callId: 'c1', name: 'bash', arguments: '{"cmd":"pwd"}', turn: 1, step: 1 })
+      await tty.append('tool/result', { message: { role: 'tool', toolCallId: 'c1', content: [{ type: 'text', text: '/Users/qiao' }], isError: false } }, { surfaceOp: 'append' })
+      await tty.finalize('目录是 /Users/qiao', { turn: 1, step: 1 })
+      await tty.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+
+      // Collapsed by default: summary + final result, no tool detail.
+      const collapsed = tty.screen()
+      expect(collapsed).toContain('Task 1')
+      expect(collapsed).toContain('目录是 /Users/qiao')
+      expect(collapsed).not.toContain('bash')
+
       await tty.send('/activity 1')
       await tty.send('\r')
       const opened = tty.screen()
       expect(opened).toContain('Task 1')
-      // The printed transcript is untouched; the panel is added on top of it.
-      expect(opened).toContain('answer 01')
+      expect(opened).toContain('bash')
+      expect((opened.match(/Task 1/g) ?? []).length).toBeGreaterThanOrEqual(1)
+
       await tty.send('/activity 1')
       await tty.send('\r')
       const closed = tty.screen()
-      expect(closed).not.toContain('Task 1')
-      expect(closed).toContain('answer 01')
+      expect(closed).not.toContain('bash')
+      expect(closed).toContain('目录是 /Users/qiao')
     } finally { tty.unmount() }
   })
 

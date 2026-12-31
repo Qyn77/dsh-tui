@@ -480,16 +480,29 @@ const AppBody: FC<AppProps> = ({
     })
   }, [state.tasks])
   useEffect(() => { setExpandedTasks(new Set()) }, [agent.session])
-  // Inline mode prints raw entries as they arrive: `activityView` collapses a
-  // finished task's detail rows back out of the list, which is a rewrite the
-  // main buffer cannot perform once they were printed. The expanded panels are
-  // drawn separately in the live region (see `inlinePanels`).
+  // Both renderers use the same projection: completed tasks collapse to a
+  // summary plus the final result by default, and `activityView` expands a
+  // task only when it is in `expandedTasks`. Inline mode cannot rewrite rows
+  // it already printed, so the live region holds the running task and the
+  // expanded panels; the printed ledger only ever receives the collapsed
+  // projection (see `inlineBarrier`).
   const transcript = useMemo(() => inspection ? {
     ...state, entries: [{ kind: 'command' as const,
       input: inspectionIndex < 0 ? strings.contextView.inspector : strings.transcript.inspect(inspectionIndex + 1),
       text: entryText(inspection), failed: false }],
-  } : renderMode === 'inline' ? state : activityView(state, expandedTasks),
-  [state, expandedTasks, inspection, inspectionIndex, strings, renderMode])
+  } : activityView(state, expandedTasks),
+  [state, expandedTasks, inspection, inspectionIndex, strings])
+  // Index in the projected transcript where the still-running task begins.
+  // Entries at or after it are redrawn live, never printed, so the finished
+  // task can collapse to its summary in the next projection.
+  const inlineBarrier = useMemo(() => {
+    if (renderMode !== 'inline') return transcript.entries.length
+    const running = state.tasks?.find(task => task.endIndex === undefined)
+    if (running === undefined) return transcript.entries.length
+    const anchor = state.entries[running.startIndex]
+    const at = transcript.entries.findIndex(entry => entry === anchor)
+    return at < 0 ? 0 : at
+  }, [renderMode, transcript.entries, state.tasks, state.entries])
   // Expanded task panels for the inline live region, in task order. `all`
   // expands every finished task; a mutating set update then leaves each one
   // removable by its own `/activity N` or by `/activity none`.
@@ -584,7 +597,7 @@ const AppBody: FC<AppProps> = ({
   // Inline mode's ledger; idle in the alternate-screen renderer, but hooks
   // cannot be conditional so it is always called.
   const [inlineReset, setInlineReset] = useState(0)
-  const inlineTranscript = useInlineTranscript(transcript.entries, agent.id, inlineReset)
+  const inlineTranscript = useInlineTranscript(transcript.entries, agent.id, inlineReset, inlineBarrier)
 
 
   // Ink's frame eraser is cursor-relative, so a terminal that rewraps the

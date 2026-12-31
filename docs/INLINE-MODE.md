@@ -34,11 +34,14 @@ original assessment); the second records what was actually built.
 - `renderer.tsx` — an inline branch when `renderMode === 'inline'`;
   `index.ts` passes the mode and tells `createTerminalService({ inline })` to
   skip `?1049h`/`?1007h`; `modes.ts` owns that skip.
-- `/activity` toggles: an expanded task's panel is drawn in the live region
-  above the footer, so a second `/activity N` (or `/activity none`) hides it
-  again. `/inspect` and `/jump` print instead of jumping in inline mode;
-  `activityView` is bypassed so a finished task's rows are never retracted from
-  the printed ledger.
+- Both renderers share the same projection: `activityView` collapses a finished
+  task to its summary plus the final result, and `/activity N` expands that
+  task's detail. Inline mode cannot rewrite rows it already printed, so a
+  running task stays in the live region until it settles (its process is then
+  replaced by the collapsed projection in the printed ledger) and an expanded
+  task's panel is drawn in the live region above the footer — a second
+  `/activity N` (or `/activity none`) hides it again. `/inspect` and `/jump`
+  print instead of jumping in inline mode.
 - The live stack is height-budgeted against the terminal and clipped: if a
   dynamic frame reached `stdout.rows`, Ink writes `clearTerminal` (`2J 3J H`),
   and `3J` wipes the scrollback that is the inline history.
